@@ -1,0 +1,19 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Proyecto_FinalClínicaMédicaVitali.Modelo
+{
+    public class Medico : Persona
+    {
+        public string IDMedico { get; set; }
+        public string Especialidad { get; set; }
+
+        public Medico(string nombre, string cedula_profesional, int estado, int telefono,string correo, string idMedico,DateTime horario_consulta, string especialidad)
+            : base(nombre, cedula_profesional, estado)
+        {
+            IDMedico = idMedico;
+            Especialidad = especialidad;
+        }
+    }
+}
