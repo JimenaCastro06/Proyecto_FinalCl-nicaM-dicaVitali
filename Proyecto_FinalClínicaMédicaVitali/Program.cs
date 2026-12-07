@@ -1,4 +1,5 @@
 ﻿using Microsoft.OpenApi.Models;
+using Proyecto_FinalClínicaMédicaVitali.Servicios;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
@@ -28,6 +29,7 @@ builder.Services.AddSwaggerGen(c =>
 // Add services to the container.
 
 builder.Services.AddControllers();
+builder.Services.AddSingleton<ServicioPacientes>();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
