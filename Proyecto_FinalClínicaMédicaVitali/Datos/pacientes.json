@@ -1,0 +1,15 @@
+[
+  {
+    "id": "db215e69-c5e5-450c-b01d-b80760113db5",
+    "estado": 0,
+    "fecha_nacimiento": "1999-05-14",
+    "genero": "Femenino",
+    "direccion": "San Carlos",
+    "telefono": "8888-2222",
+    "correo": "ana@example.com",
+    "estado_clinico": "Estable",
+    "fecha_registro": "2026-12-07T16:36:57.359052+00:00",
+    "nombre": "Ana Mora",
+    "cedula": "123456789"
+  }
+]
