@@ -1,4 +1,6 @@
-﻿var builder = WebApplication.CreateBuilder(args);
+using Microsoft.OpenApi.Models;
+using Proyecto_FinalClínicaMédicaVitali.Servicios;
+var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
