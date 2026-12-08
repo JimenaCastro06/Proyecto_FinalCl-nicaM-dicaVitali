@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace Proyecto_FinalClínicaMédicaVitali.Modelo
+﻿namespace Proyecto_FinalClínicaMédicaVitali.Modelo
 {
     public class CitaMedica
     {
@@ -13,6 +9,12 @@ namespace Proyecto_FinalClínicaMédicaVitali.Modelo
 
         public string IDMedico { get; set; }
 
+        public string Estado { get; set; }
+
+        public DateOnly Fecha { get; set; }
+
+        public DateTime Hora { get; set; }
+
         public CitaMedica(string idMedico, string idPaciente, string idCitaMedica, string estado, DateOnly fecha, DateTime hora, string especialidad)
   
         {
@@ -20,6 +22,9 @@ namespace Proyecto_FinalClínicaMédicaVitali.Modelo
             IDPaciente = idPaciente;
             Especialidad = especialidad;
             IDMedico = idMedico;
+            Estado = estado;
+            Fecha = fecha;
+            Hora = hora;
         }
     }
 }

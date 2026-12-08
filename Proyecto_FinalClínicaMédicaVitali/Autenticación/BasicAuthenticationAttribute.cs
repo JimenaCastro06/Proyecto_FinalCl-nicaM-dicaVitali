@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using System.Security.Claims;
 using System.Text;
 
-namespace API_Biblioteca.Autenticación
+namespace Proyecto_FinalClínicaMédicaVitali.Autenticación
 {
     public class BasicAuthenticationAttribute : Attribute, IAsyncAuthorizationFilter
     {
