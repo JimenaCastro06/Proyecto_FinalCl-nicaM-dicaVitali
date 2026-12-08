@@ -2,12 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Net.Mail;
-using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using MySqlConnector;
 using Proyecto_FinalClínicaMédicaVitali.Modelo;
 
 namespace Proyecto_FinalClínicaMédicaVitali.Servicios
@@ -19,83 +18,153 @@ namespace Proyecto_FinalClínicaMédicaVitali.Servicios
 
     public sealed class ServicioPacientes
     {
-        private readonly string archivo;
-        private readonly object bloqueo = new();
-        private readonly List<Paciente> pacientes;
-        private readonly JsonSerializerOptions opciones =
-            new(JsonSerializerDefaults.Web) { WriteIndented = true };
+        private readonly string cadenaConexion;
+        private const string Columnas =
+            "id, nombre, cedula, fecha_nacimiento, genero, direccion, telefono, correo, estado_clinico, fecha_registro";
 
-        public ServicioPacientes(IWebHostEnvironment entorno)
+        public ServicioPacientes(IConfiguration configuracion)
         {
-            archivo = Path.Combine(entorno.ContentRootPath, "Datos", "pacientes.json");
-
-            pacientes = File.Exists(archivo)
-                ? JsonSerializer.Deserialize<List<Paciente>>(File.ReadAllText(archivo), opciones)
-                    ?? throw new InvalidDataException("El archivo de pacientes debe contener una lista.")
-                : new List<Paciente>();
+            cadenaConexion = configuracion.GetConnectionString("Vitali")
+                ?? throw new InvalidOperationException("Configurá ConnectionStrings:Vitali.");
         }
 
         public IReadOnlyList<Paciente> Listar()
         {
-            lock (bloqueo) return pacientes.ToList();
+            using var conexion = AbrirConexion();
+            using var comando = new MySqlCommand($"SELECT {Columnas} FROM pacientes ORDER BY id", conexion);
+            using var lector = comando.ExecuteReader();
+            var pacientes = new List<Paciente>();
+
+            while (lector.Read())
+                pacientes.Add(LeerPaciente(lector));
+
+            return pacientes;
         }
 
         public Paciente? Consultar(string id)
         {
-            lock (bloqueo) return pacientes.Find(paciente => paciente.IDPaciente == id);
+            using var conexion = AbrirConexion();
+            return ConsultarUno(conexion, $"SELECT {Columnas} FROM pacientes WHERE id = @valor", id);
         }
 
         public Paciente? BuscarPorCedula(string cedula)
         {
             string clave = NormalizarCedula(cedula);
-            lock (bloqueo) return pacientes.Find(paciente => paciente.Cedula == clave);
+            using var conexion = AbrirConexion();
+            return ConsultarUno(conexion, $"SELECT {Columnas} FROM pacientes WHERE cedula = @valor", clave);
         }
 
         public Paciente Registrar(DatosPaciente datos)
         {
-            lock (bloqueo)
-            {
-                var paciente = CrearPaciente(datos);
-                Guardar(pacientes.Append(paciente));
-                pacientes.Add(paciente);
-                return paciente;
-            }
+            var paciente = CrearPaciente(datos);
+            using var conexion = AbrirConexion();
+            using var comando = new MySqlCommand(
+                $"INSERT INTO pacientes ({Columnas}) VALUES " +
+                "(@id, @nombre, @cedula, @nacimiento, @genero, @direccion, @telefono, @correo, @estado, @registro)",
+                conexion);
+            AgregarParametros(comando, paciente);
+            comando.Parameters.AddWithValue("@registro", paciente.FechaRegistro.ToString("O"));
+            EjecutarEscritura(comando);
+            return paciente;
         }
 
         public Paciente? Actualizar(string id, DatosPaciente datos)
         {
-            lock (bloqueo)
-            {
-                int indice = pacientes.FindIndex(paciente => paciente.IDPaciente == id);
-                if (indice == -1) return null;
+            using var conexion = AbrirConexion();
+            using var transaccion = conexion.BeginTransaction();
 
-                var actualizado = CrearPaciente(datos, pacientes[indice]);
-                var cambios = pacientes.ToList();
-                cambios[indice] = actualizado;
-                Guardar(cambios);
-                pacientes[indice] = actualizado;
-                return actualizado;
-            }
+            // Bloquea este registro hasta guardar, para conservar cambios simultáneos.
+            var anterior = ConsultarUno(conexion,
+                $"SELECT {Columnas} FROM pacientes WHERE id = @valor FOR UPDATE", id, transaccion);
+            if (anterior is null)
+                return null;
+
+            var paciente = CrearPaciente(datos, anterior);
+            using var comando = new MySqlCommand(
+                "UPDATE pacientes SET nombre = @nombre, cedula = @cedula, fecha_nacimiento = @nacimiento, " +
+                "genero = @genero, direccion = @direccion, telefono = @telefono, correo = @correo, " +
+                "estado_clinico = @estado WHERE id = @id", conexion, transaccion);
+            AgregarParametros(comando, paciente);
+            EjecutarEscritura(comando);
+            transaccion.Commit();
+            return paciente;
         }
 
         public bool Eliminar(string id)
         {
-            lock (bloqueo)
-            {
-                int indice = pacientes.FindIndex(paciente => paciente.IDPaciente == id);
-                if (indice == -1) return false;
+            using var conexion = AbrirConexion();
+            using var comando = new MySqlCommand("DELETE FROM pacientes WHERE id = @id", conexion);
+            comando.Parameters.AddWithValue("@id", id);
+            return comando.ExecuteNonQuery() > 0;
+        }
 
-                var cambios = pacientes.ToList();
-                cambios.RemoveAt(indice);
-                Guardar(cambios);
-                pacientes.RemoveAt(indice);
-                return true;
+        private MySqlConnection AbrirConexion()
+        {
+            var conexion = new MySqlConnection(cadenaConexion);
+            try
+            {
+                conexion.Open();
+                return conexion;
+            }
+            catch
+            {
+                conexion.Dispose();
+                throw;
             }
         }
 
-        private Paciente CrearPaciente(DatosPaciente datos, Paciente? anterior = null)
+        private static Paciente? ConsultarUno(MySqlConnection conexion, string sql, string valor,
+            MySqlTransaction? transaccion = null)
         {
-            // Si un campo llega nulo al actualizar, usa el valor anterior.
+            using var comando = new MySqlCommand(sql, conexion, transaccion);
+            comando.Parameters.AddWithValue("@valor", valor);
+            using var lector = comando.ExecuteReader();
+            return lector.Read() ? LeerPaciente(lector) : null;
+        }
+
+        private static Paciente LeerPaciente(MySqlDataReader lector)
+        {
+            return new Paciente(
+                lector.GetString(0), lector.GetString(1), lector.GetString(2),
+                lector.GetString(3), lector.GetString(4), lector.GetString(5),
+                lector.GetString(6), lector.GetString(7), lector.GetString(8),
+                DateTimeOffset.ParseExact(lector.GetString(9), "O", CultureInfo.InvariantCulture));
+        }
+
+        private static void AgregarParametros(MySqlCommand comando, Paciente paciente)
+        {
+            comando.Parameters.AddWithValue("@id", paciente.IDPaciente);
+            comando.Parameters.AddWithValue("@nombre", paciente.Nombre);
+            comando.Parameters.AddWithValue("@cedula", paciente.Cedula);
+            comando.Parameters.AddWithValue("@nacimiento", paciente.FechaNacimiento);
+            comando.Parameters.AddWithValue("@genero", paciente.Genero);
+            comando.Parameters.AddWithValue("@direccion", paciente.Direccion);
+            comando.Parameters.AddWithValue("@telefono", paciente.Telefono);
+            comando.Parameters.AddWithValue("@correo", paciente.Correo);
+            comando.Parameters.AddWithValue("@estado", paciente.EstadoClinico);
+        }
+
+        private static void EjecutarEscritura(MySqlCommand comando)
+        {
+            try
+            {
+                comando.ExecuteNonQuery();
+            }
+            catch (MySqlException error) when (error.Number == 1062)
+            {
+                throw new CedulaDuplicadaException();
+            }
+        }
+
+        private static string Obligatorio(string? valor, string campo)
+        {
+            if (string.IsNullOrWhiteSpace(valor))
+                throw new ArgumentException($"El campo {campo} es obligatorio.");
+            return valor.Trim();
+        }
+
+        private static Paciente CrearPaciente(DatosPaciente datos, Paciente? anterior = null)
+        {
             string nombre = Obligatorio(datos.Nombre ?? anterior?.Nombre, "nombre");
             string cedula = NormalizarCedula(datos.Cedula ?? anterior?.Cedula ?? "");
             string fecha = Obligatorio(datos.FechaNacimiento ?? anterior?.FechaNacimiento, "fecha_nacimiento");
@@ -104,10 +173,6 @@ namespace Proyecto_FinalClínicaMédicaVitali.Servicios
             string telefono = Obligatorio(datos.Telefono ?? anterior?.Telefono, "telefono");
             string correo = Obligatorio(datos.Correo ?? anterior?.Correo, "correo");
             string estado = Obligatorio(datos.EstadoClinico ?? anterior?.EstadoClinico, "estado_clinico");
-
-            if (pacientes.Any(paciente => paciente.Cedula == cedula &&
-                paciente.IDPaciente != anterior?.IDPaciente))
-                throw new CedulaDuplicadaException();
 
             if (!DateOnly.TryParseExact(fecha, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var nacimiento) ||
@@ -131,38 +196,13 @@ namespace Proyecto_FinalClínicaMédicaVitali.Servicios
                 anterior?.FechaRegistro ?? DateTimeOffset.UtcNow);
         }
 
-        private static string Obligatorio(string? valor, string campo)
-        {
-            if (string.IsNullOrWhiteSpace(valor))
-                throw new ArgumentException($"El campo {campo} es obligatorio.");
-
-            return valor.Trim();
-        }
-
         private static string NormalizarCedula(string valor)
         {
             string cedula = valor.Trim().Replace("-", "").Replace(" ", "");
-
-            if (!Regex.IsMatch(cedula, @"\A[0-9]+\z"))
-                throw new ArgumentException("La cédula debe contener dígitos.");
+            if (cedula.Length > 255 || !Regex.IsMatch(cedula, @"\A[0-9]+\z"))
+                throw new ArgumentException("La cédula debe contener entre 1 y 255 dígitos.");
 
             return cedula;
-        }
-
-        private void Guardar(IEnumerable<Paciente> cambios)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(archivo)!);
-            string temporal = archivo + ".tmp";
-
-            try
-            {
-                File.WriteAllText(temporal, JsonSerializer.Serialize(cambios, opciones));
-                File.Move(temporal, archivo, overwrite: true);
-            }
-            finally
-            {
-                File.Delete(temporal);
-            }
         }
     }
 }
