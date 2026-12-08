@@ -10,6 +10,8 @@ namespace Proyecto_FinalClínicaMédicaVitali.Modelo
             public string Cedula { get; set; }
 
             public int Estado { get; set; }
+            protected Persona() { Nombre = null!; Cedula = null!; }
+
             public Persona(string nombre, string cedula, int estado)
             {
                 Nombre = nombre;

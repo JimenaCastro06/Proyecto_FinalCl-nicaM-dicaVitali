@@ -12,6 +12,8 @@ namespace Proyecto_FinalClínicaMédicaVitali.Modelo
         public string Correo { get; set; }
         public DateTime HorarioConsulta { get; set; }
 
+        private Medico() { IDMedico = null!; Especialidad = null!; Correo = null!; }
+
         public Medico(string nombre, string cedula_profesional, int estado, int telefono,string correo, string idMedico,DateTime horario_consulta, string especialidad)
             : base(nombre, cedula_profesional, estado)
         {

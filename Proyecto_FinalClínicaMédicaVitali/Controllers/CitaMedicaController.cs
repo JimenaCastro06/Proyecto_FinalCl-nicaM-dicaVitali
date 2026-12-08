@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
-using API_Biblioteca.Autenticación;
+using Proyecto_FinalClínicaMédicaVitali.Autenticación;
+using Proyecto_FinalClínicaMédicaVitali.Datos;
 using Proyecto_FinalClínicaMédicaVitali.Modelo;
 
 namespace Proyecto_FinalClínicaMédicaVitali.Controllers
@@ -10,15 +11,20 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
     [Route("api/[controller]")]
     public class CitaMedicaController : ControllerBase
     {
-        private static readonly Dictionary<string, CitaMedica> Citas = new();
+        private readonly ClinicaContext _db;
         private static readonly object Lock = new();
+
+        public CitaMedicaController(ClinicaContext db)
+        {
+            _db = db;
+        }
 
         [HttpGet]
         public ActionResult<IEnumerable<CitaMedica>> ObtenerTodas()
         {
             lock (Lock)
             {
-                return Ok(Citas.Values.ToList());
+                return Ok(_db.Citas.ToList());
             }
         }
 
@@ -32,7 +38,8 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                return Citas.TryGetValue(id, out var cita)
+                var cita = _db.Citas.Find(id);
+                return cita is not null
                     ? Ok(cita)
                     : NotFound($"No se encontró la cita médica con id '{id}'.");
             }
@@ -57,12 +64,13 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                if (Citas.ContainsKey(cita.IDCitaMedica))
+                if (_db.Citas.Find(cita.IDCitaMedica) is not null)
                 {
                     return Conflict($"Ya existe una cita médica con id '{cita.IDCitaMedica}'.");
                 }
 
-                Citas.Add(cita.IDCitaMedica, cita);
+                _db.Citas.Add(cita);
+                _db.SaveChanges();
             }
 
             return CreatedAtAction(nameof(ObtenerPorId), new { id = cita.IDCitaMedica }, cita);
@@ -78,7 +86,8 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                if (!Citas.TryGetValue(id, out var cita))
+                var cita = _db.Citas.Find(id);
+                if (cita is null)
                 {
                     return NotFound($"No se encontró la cita médica con id '{id}'.");
                 }
@@ -113,6 +122,7 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
                     cita.Hora = request.Hora.Value;
                 }
 
+                _db.SaveChanges();
                 return Ok(cita);
             }
         }
@@ -127,7 +137,15 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                return Citas.Remove(id) ? NoContent() : NotFound();
+                var cita = _db.Citas.Find(id);
+                if (cita is null)
+                {
+                    return NotFound();
+                }
+
+                _db.Citas.Remove(cita);
+                _db.SaveChanges();
+                return NoContent();
             }
         }
 

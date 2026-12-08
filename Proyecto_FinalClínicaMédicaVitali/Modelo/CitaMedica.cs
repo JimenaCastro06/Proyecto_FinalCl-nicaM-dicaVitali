@@ -15,6 +15,8 @@
 
         public DateTime Hora { get; set; }
 
+        private CitaMedica() { IDCitaMedica = null!; IDPaciente = null!; Especialidad = null!; IDMedico = null!; Estado = null!; }
+
         public CitaMedica(string idMedico, string idPaciente, string idCitaMedica, string estado, DateOnly fecha, DateTime hora, string especialidad)
   
         {

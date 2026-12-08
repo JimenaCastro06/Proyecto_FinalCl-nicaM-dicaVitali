@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using API_Biblioteca.Autenticación;
+using Proyecto_FinalClínicaMédicaVitali.Autenticación;
+using Proyecto_FinalClínicaMédicaVitali.Datos;
 using Proyecto_FinalClínicaMédicaVitali.Modelo;
 
 namespace Proyecto_FinalClínicaMédicaVitali.Controllers
@@ -9,15 +10,20 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
     [Route("api/[controller]")]
     public class MedicoController : ControllerBase
     {
-        private static readonly Dictionary<string, Medico> Medicos = new();
+        private readonly ClinicaContext _db;
         private static readonly object Lock = new();
+
+        public MedicoController(ClinicaContext db)
+        {
+            _db = db;
+        }
 
         [HttpGet]
         public ActionResult<IEnumerable<Medico>> ObtenerTodos()
         {
             lock (Lock)
             {
-                return Ok(Medicos.Values.ToList());
+                return Ok(_db.Medicos.ToList());
             }
         }
 
@@ -31,7 +37,8 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                return Medicos.TryGetValue(id, out var medico)
+                var medico = _db.Medicos.Find(id);
+                return medico is not null
                     ? Ok(medico)
                     : NotFound($"No se encontró el médico con id '{id}'.");
             }
@@ -57,12 +64,13 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                if (Medicos.ContainsKey(medico.IDMedico))
+                if (_db.Medicos.Find(medico.IDMedico) is not null)
                 {
                     return Conflict($"Ya existe un médico con id '{medico.IDMedico}'.");
                 }
 
-                Medicos.Add(medico.IDMedico, medico);
+                _db.Medicos.Add(medico);
+                _db.SaveChanges();
             }
 
             return CreatedAtAction(nameof(ObtenerPorId), new { id = medico.IDMedico }, medico);
@@ -83,7 +91,8 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                if (!Medicos.TryGetValue(id, out var medico))
+                var medico = _db.Medicos.Find(id);
+                if (medico is null)
                 {
                     return NotFound($"No se encontró el médico con id '{id}'.");
                 }
@@ -123,6 +132,7 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
                     medico.Especialidad = request.Especialidad;
                 }
 
+                _db.SaveChanges();
                 return Ok(medico);
             }
         }
@@ -137,7 +147,15 @@ namespace Proyecto_FinalClínicaMédicaVitali.Controllers
 
             lock (Lock)
             {
-                return Medicos.Remove(id) ? NoContent() : NotFound();
+                var medico = _db.Medicos.Find(id);
+                if (medico is null)
+                {
+                    return NotFound();
+                }
+
+                _db.Medicos.Remove(medico);
+                _db.SaveChanges();
+                return NoContent();
             }
         }
 
