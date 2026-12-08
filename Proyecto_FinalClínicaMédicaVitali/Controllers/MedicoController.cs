@@ -1,5 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using API_Biblioteca.Autenticación;
+using Proyecto_FinalClínicaMédicaVitali.Autenticación;
 using Proyecto_FinalClínicaMédicaVitali.Modelo;
 
 namespace Proyecto_FinalClínicaMédicaVitali.Controllers

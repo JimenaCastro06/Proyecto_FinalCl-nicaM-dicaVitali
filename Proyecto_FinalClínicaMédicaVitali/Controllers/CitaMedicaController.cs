@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
-using API_Biblioteca.Autenticación;
+using Proyecto_FinalClínicaMédicaVitali.Autenticación;
 using Proyecto_FinalClínicaMédicaVitali.Modelo;
 
 namespace Proyecto_FinalClínicaMédicaVitali.Controllers
